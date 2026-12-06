@@ -642,6 +642,12 @@ def gerar(pasta, com_quadros=False, sem_refs=False, parcial=False, fala_viva=Non
         linhas.insert(1, "**DOSSIÊ PRONTO (ao vivo):** a fala foi transcrita DURANTE a gravação (trechos de 30–40 s cortados no silêncio, "
                          "pelo motor quente do Tandera na placa) e este LEITURA saiu sozinho no concluir. Faltou algo = abrir o bruto "
                          "(fala.wav, tela.mp4) daquele minuto.")
+    elif fala:
+        # 06/12 (chat do EP 4): o ao vivo caiu e o dossiê foi refeito AQUI, transcrevendo o arquivo inteiro depois do concluir. É o
+        # dossiê completo (o que a skill kk-abrir manda fazer quando fica PARCIAL); sem esta linha o portão da kk0 do plugin, que só
+        # aceita «DOSSIÊ PRONTO» no topo, recusava o dossiê completo e só aceitava o parcial que o ao vivo deixou.
+        linhas.insert(1, "**DOSSIÊ PRONTO (transcrito no fim):** o ao vivo não fechou; a fala foi transcrita do arquivo inteiro depois do "
+                         "concluir. Faltou algo = abrir o bruto (fala.wav, tela.mp4) daquele minuto.")
     destino = os.path.join(pasta, "LEITURA.md")
     with open(destino + ".tmp", "w", encoding="utf-8") as f:       # inteiro ou nada: quem lê no meio nunca pega meio arquivo
         f.write("\n".join(linhas))
