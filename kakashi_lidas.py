@@ -8,7 +8,8 @@ _transcricao\\, ou o nome da pasta no lidas.json da skill /kakashi.
   python kakashi_lidas.py marcar <pasta> --chat <id do chat> [--nota "o que virou"]   → marca como lida (LIDA.json + lidas.json)
   python kakashi_lidas.py quem <pasta>           → quem leu essa sessão
   python kakashi_lidas.py faltando               → sessões de hoje sem a análise que o modo delas pede
-  python kakashi_lidas.py modo <pasta> rapido|profundo|resumo   → grava o MODO.json (quando o modo foi dito no chat e a barra não gravou)
+  python kakashi_lidas.py modo <pasta> rapido|profundo|resumo [--auto "<motivo>"]   → grava o MODO.json (quando o modo foi dito no chat
+                                                 ou decidido pela gravação, com o motivo, e a barra não gravou)
 TRAVA 06/11: marcar com nota final só passa com LEITURA-CLAUDE.md + SABOTADOR.md na pasta; «--nota lendo» reserva sem exigir.
 TRAVA 11/11: gravações a partir de 11/11 19h também precisam do PROMPT.md (passo 4a: a fala reescrita como prompt antes de executar).
 KAKASHI 3.0 (12/11: o sabotador só na correção pesada; quem grava escolhe rápido ou profundo): o MODO.json que a barra grava muda o que é cobrado:
@@ -80,9 +81,12 @@ def novas():
         print("nenhuma correção nova (todas já lidas)")
     for m, tipo, p, dur, cont in out:
         md = modo(p)
+        # 06/12 (0.1.40): sem modo, a linha cita o comando que GRAVA o modo decidido com o motivo (RÁPIDO é o padrão desde 02/12)
         print("%s · %-8s · %s · %s · %s%s" % (datetime.datetime.fromtimestamp(m).strftime("%d/%m %H:%M"), tipo, os.path.basename(p),
                                              ("%.0f s" % dur) if isinstance(dur, (int, float)) else "?",
-                                             ("MODO " + md.upper()) if md else "SEM MODO (perguntar: rápido ou profundo)",
+                                             ("MODO " + md.upper()) if md else
+                                             "SEM MODO (RÁPIDO é o padrão desde 02/12; gravar o modo decidido, com o motivo: "
+                                             "kakashi_lidas.py modo \"%s\" rapido|profundo --auto \"<motivo>\")" % p,
                                              (" · CONTINUA NO " + cont.upper()) if cont else ""))
 
 

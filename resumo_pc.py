@@ -11,6 +11,8 @@ fechamento das perguntas abertas do quiz (fala literal; quem fecha é o Claude, 
 --quadros: onde não houver print nativo perto do "aqui", tira o quadro do tela.mp4 (_quadros\\mmss.jpg, 1920 de largura).
 --sem-refs: não baixa imagem de pin (só lista os links).
 A transcrição fica em fala_transcricao.json (rodar de novo não retranscreve).
+06/12 (0.1.40): a RAIZ de uma sessão do Premiere (a pasta com `_olho\\`) é RECUSADA sem gravar nada — o dossiê de lá é o
+`_olho\\LEITURA.md`; refazer = rodar apontando pro `_olho`.
 """
 import datetime, glob, json, os, re, subprocess, sys, tempfile, unicodedata, urllib.request
 
@@ -34,6 +36,24 @@ APONTA = re.compile(r"\b(aqui|isso|esse|essa|este|esta|ó|olha)\b", re.I)
 def mmss(t):
     t = max(0, t)
     return "%d:%02d" % (int(t) // 60, int(t) % 60)
+
+
+# 06/12 (fecho da 0.1.40; achado do chat do EP 4 com a 0.1.37): a RAIZ de uma sessão do Premiere (CORRETOR\sessoes\<sessão>, a pasta
+# que tem `_olho\`) não é uma sessão do PC — o sessao.json e o eventos.jsonl de lá são do painel do CORRETOR. Rodado ali, o resumo
+# gravava na raiz um LEITURA.md de PC VAZIO e um fala_transcricao.json que o conferir_prompt.py lê ANTES das falas do `_olho` (passava
+# na frente do dossiê de verdade). Agora recusa ANTES de gravar qualquer coisa (o LEITURA e o cache da fala); o dossiê da sessão do
+# Premiere é o `_olho\LEITURA.md`, que o olho escreve no concluir.
+class SessaoDoPremiere(Exception):
+    """a pasta é a RAIZ de uma sessão do Premiere: nada é gravado nela"""
+
+
+def recusa_premiere(pasta):
+    """o texto da recusa se `pasta` é a raiz de uma sessão do Premiere (tem a subpasta `_olho`); senão None"""
+    o = os.path.join(os.path.abspath(pasta), "_olho")
+    if not os.path.isdir(o):
+        return None
+    return ("sessão do Premiere: o dossiê é `_olho\\LEITURA.md` (%s). Nada foi gravado na raiz. Se o dossiê ficou PARCIAL (o ao vivo "
+            "caiu), refazer apontando pro _olho: resumo_pc.py \"%s\" --quadros" % (os.path.join(o, "LEITURA.md"), o))
 
 
 def sessao_premiere_da_troca(meta):
@@ -195,6 +215,9 @@ def fala_ao_vivo(pasta):
 
 def fala_da_sessao(pasta, desloc):
     """[(inicio, fim, texto)] no relógio da sessão. Cache em fala_transcricao.json (refaz se o fala.wav mudou)."""
+    recusa = recusa_premiere(pasta)     # 06/12: o cache da fala nunca nasce na raiz de uma sessão do Premiere
+    if recusa:
+        raise SessaoDoPremiere(recusa)
     wav = os.path.join(pasta, "fala.wav")
     if not os.path.isfile(wav):
         return []
@@ -460,7 +483,10 @@ def main():
         pasta = ps[-1]
     else:
         pasta = a[0]
-    print(gerar(pasta, com_quadros="--quadros" in sys.argv, sem_refs="--sem-refs" in sys.argv))
+    try:
+        print(gerar(pasta, com_quadros="--quadros" in sys.argv, sem_refs="--sem-refs" in sys.argv))
+    except SessaoDoPremiere as e:       # 06/12: raiz de sessão do Premiere = recusa, sai 1, nada gravado
+        sys.exit(str(e))
 
 
 _PARCIAL = [False]
@@ -470,6 +496,9 @@ def gerar(pasta, com_quadros=False, sem_refs=False, parcial=False, fala_viva=Non
     """o LEITURA.md da sessão (o DOSSIÊ). 20/11 noite: o modo_resumo.py --ao-vivo chama isto DURANTE a gravação (parcial=True: a fala
     até agora em fala_viva, sem histórico do Chrome, sem quadros, sem o quiz — barato) e no fim (completo, com a fala ao vivo já no
     _ao_vivo\\fala.json). Pela linha de comando (o /kakashi) é o mesmo de sempre."""
+    recusa = recusa_premiere(pasta)     # 06/12: raiz de sessão do Premiere = nada gravado (o dossiê é o _olho\LEITURA.md)
+    if recusa:
+        raise SessaoDoPremiere(recusa)
     _PARCIAL[0] = bool(parcial)
     meta = json.load(open(os.path.join(pasta, "sessao.json"), encoding="utf-8"))
     ini = meta.get("inicio_epoch") or 0
@@ -544,9 +573,14 @@ def gerar(pasta, com_quadros=False, sem_refs=False, parcial=False, fala_viva=Non
     n_cop = sum(1 for e in evs if e.get("tipo") == "copiou")
     n_des = sum(1 for e in evs if e.get("tipo") == "traco")
     modo = modo_da_sessao(pasta)
+    # 06/12 (0.1.40): sem modo, o topo cita o comando que GRAVA o modo decidido com o motivo (o «modo automático» de 14/11, que a kk0
+    # do plugin usa; RÁPIDO é o padrão desde 02/12). No olho do Premiere o MODO.json mora na pasta de cima (é ela que o
+    # kakashi_lidas.py lê e lista no «novas»): o comando já sai com a pasta certa.
+    pasta_modo = os.path.dirname(os.path.abspath(pasta)) if meta.get("olho_premiere") else os.path.abspath(pasta)
     linhas = ["# Correção KAKASHI (PC) · %s" % meta.get("inicio_local", ""), "",
               ("**MODO: %s** (ele escolheu na barra ao concluir, %s)" % (modo["modo"].upper().replace("RAPIDO", "RÁPIDO"), modo.get("escolhido_em", "")[11:16])
-               if modo else "**MODO: não escolhido** (perguntar a ele: RÁPIDO ou PROFUNDO — `kakashi_lidas.py modo <pasta> rapido|profundo`)"),
+               if modo else "**MODO: não escolhido** (a barra não gravou; RÁPIDO é o padrão desde 02/12 — gravar o modo decidido, com o "
+                            "motivo: `kakashi_lidas.py modo \"%s\" rapido|profundo --auto \"<motivo>\"`)" % pasta_modo),
               "duração %s · microfone: %s · janela no atalho: %s — %s" % (mmss(dur), meta.get("microfone"), j0.get("app"), j0.get("titulo")),
               "arquivos: fala.wav (voz) · pc.wav (som do PC) · tela.mp4 (5 q/s, 1920) · eventos.jsonl (inclui o caminho do mouse) · "
               "_prints\\ (nativos, *_perto = recorte 800x500) · _copias\\ · _refs\\ · links.json",
