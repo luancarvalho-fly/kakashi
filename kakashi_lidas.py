@@ -51,10 +51,12 @@ def ja_lida(p, texto_lidas):
             return "LIDA.json"
     if modo(p) == "resumo" and os.path.isfile(os.path.join(p, "RESUMO.md")):
         return "RESUMO colado no chat pelo Kakashi (RESUMO.md)"     # 15/11: o resumo já foi entregue a um chat
-    for nome in ("LEITURA-CLAUDE.md", "PROMPT.md"):          # 3.0: no RÁPIDO não tem LEITURA-CLAUDE; o PROMPT.md também diz «já leu»
-        for c in (os.path.join(p, nome), os.path.join(p, "_transcricao", nome)):
+    for arq in ("LEITURA-CLAUDE.md", "PROMPT.md"):          # 3.0: no RÁPIDO não tem LEITURA-CLAUDE; o PROMPT.md também diz «já leu»
+        for c in (os.path.join(p, arq), os.path.join(p, "_transcricao", arq)):
             if os.path.isfile(c):
-                return "outro chat já leu (%s)" % nome
+                return "outro chat já leu (%s)" % arq
+    # 08/12: o laço acima usava «nome» e apagava o nome da pasta; aí «PROMPT.md» escrito numa nota do lidas.json
+    # fazia TODA sessão nova parecer lida (7 sumiram do «novas»). Não reaproveitar «nome» aqui.
     if nome and nome in texto_lidas:
         return "lidas.json da skill"
     return ""

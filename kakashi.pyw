@@ -2409,6 +2409,18 @@ ORIGENS = _origens(APP_EXTERNO_URL)
 
 def servidor(k):
     class H(BaseHTTPRequestHandler):
+        def parse_request(self):
+            """17/12 (segurança): só pelo nome do próprio PC. Um site podia apontar o domínio dele pra 127.0.0.1 (DNS rebinding) e ler o
+            /status, que durante a gravação traz a pasta dela. Vale pra toda rota e todo método, antes de qualquer uma rodar."""
+            if not super().parse_request():
+                return False
+            host = (self.headers.get("Host") or "").strip().lower()
+            if re.fullmatch(r"(?:127\.0\.0\.1|localhost)(?::\d{1,5})?", host):
+                return True
+            self.close_connection = True
+            self._json(403, {"ok": False})
+            return False
+
         def _cab(self, cod, n=0):
             self.send_response(cod)
             o = self.headers.get("Origin")
